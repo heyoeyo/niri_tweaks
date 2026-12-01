@@ -55,16 +55,33 @@ fi
 
 # ----- End of special cases -----
 
-# Figure out which window (left or right) to focus after closing
+# Figure out which column (left or right) to focus after closing
 LAST_COL_IDX=$(jq '[.[].layout.pos_in_scrolling_layout[0]] | max' <<< $ALL_WIN_INFO)
 if $ENABLE_CLOSE_LEFT || [[ $COL_IDX -eq $LAST_COL_IDX ]]; then
-	niri msg action focus-column-left
+	AFTERCLOSE_COL_IDX=$((COL_IDX - 1))
 else
-	niri msg action focus-column-right
+	AFTERCLOSE_COL_IDX=$((COL_IDX + 1))
 fi
-AFTERCLOSE_WIN_ID=$(niri msg -j focused-window | jq .id)
 
-# Close and force view re-alignment to get rid of empty space on the right
-niri msg action close-window --id $WINID_TO_CLOSE
-niri msg action focus-column-first
-niri msg action focus-window --id $AFTERCLOSE_WIN_ID
+# Get ID of neighboring window to focus after closing
+NB_WIN_INFO=$(jq --argjson TARGX $AFTERCLOSE_COL_IDX 'map(select(.layout.pos_in_scrolling_layout[0] == $TARGX))' <<< $ALL_WIN_INFO)
+AFTERCLOSE_WIN_INFO=$(jq 'min_by(.layout.pos_in_scrolling_layout[1])' <<< $NB_WIN_INFO)
+AFTERCLOSE_WINID=$(jq .id <<< $AFTERCLOSE_WIN_INFO)
+
+# Close window, and listen for event before changing focus
+# -> Need slight delay on close so that we can catch it on listener!
+# -> We also give up listening after some number of events, in case we missed the close event
+(sleep 0.005 && niri msg action close-window --id "$WINID_TO_CLOSE") &
+EVT_COUNT=0
+while read -r event; do
+	EVT_COUNT=$((EVT_COUNT+1))
+	event_name=$(jq -r 'keys[0]' <<< $event)
+	case "$event_name" in "WindowClosed") break;; esac
+	if [[ EVT_COUNT -gt 20 ]]; then exit 1; fi
+done < <(niri msg -j event-stream)
+
+# Force view re-alignment if newly focused window would be the last column
+if [[ AFTERCLOSE_COL_IDX -eq $LAST_COL_IDX ]] || [[ $COL_IDX -eq $LAST_COL_IDX ]]; then
+	niri msg action focus-column-first
+fi
+niri msg action focus-window --id $AFTERCLOSE_WINID
