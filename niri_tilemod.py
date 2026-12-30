@@ -437,7 +437,7 @@ print("", f"({SCRIPTNAME}) - Opened niri IPC connection", sep="\n")
 
 # Check versioning
 response_ok, response_version = niri.message("Version")
-expected_version = "26.04"
+expected_version = "26.12"
 if (not response_ok) or (expected_version not in response_version.get("Version")):
     version_msg = f"Expecting version {expected_version}, got: {response_version.get('Version', None)}"
     if NOTIFY_UNEXPECTED:
@@ -600,6 +600,7 @@ try:
             "KeyboardLayoutSwitched",
             "KeyboardLayoutsChanged",
             "ScreenshotCaptured",
+            "TouchpadToggled",
         ):
             # Do nothing
             pass
@@ -607,7 +608,7 @@ try:
         else:
             print("Unknown event:", evt_name)
             if NOTIFY_UNEXPECTED:
-                notify("Unknown evemt: {evt_name}")
+                notify(f"Unknown event: {evt_name}")
 
         # .............................................................................................................
         # %% Window management
